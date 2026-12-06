@@ -1,0 +1,5 @@
+.env
+venv/
+propuestas/
+uso_diario.json
+__pycache__/
