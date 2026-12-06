@@ -20,7 +20,7 @@ from pdf_propuesta import generar_pdf
 AUTOR = "Ulises Sánchez Salvador"
 LINKEDIN = "https://www.linkedin.com/in/ulises-s%C3%A1nchez-salvador-8ab450374/"
 EMAIL = "uli86788@gmail.com"
-GITHUB = ""        # pega aquí el enlace del repositorio y aparecerá el botón
+GITHUB = "https://github.com/23ew32/agencia-marketing-ia"
 FOTO = "foto.jpg"  # pon una foto tuya con este nombre junto a app.py
 
 LIMITE_DIARIO = 15
@@ -41,7 +41,8 @@ SECTORES = [
 ]
 
 FASES = [
-    ("Análisis", "Leyendo la web y la competencia"),
+    ("Análisis web", "Auditando qué vende y puntos fuertes/débiles"),
+    ("Competencia", "Comparando qué hace mejor, peor y diferenciación"),
     ("Estrategia", "Definiendo cliente ideal y propuesta de valor"),
     ("SEO local", "Buscando cómo te encuentran en Google Maps"),
     ("Copy", "Escribiendo anuncios, posts y email"),
@@ -50,11 +51,16 @@ FASES = [
 
 # Ejemplo ilustrativo de lo que entrega cada fase (clínica dental ficticia)
 SALIDAS_PASOS = {
-    "Análisis": """
-<div class="sal-tit">Qué detecta</div>
+    "Análisis web": """
+<div class="sal-tit">Qué detecta en la web</div>
 <ul><li><b>Vende:</b> implantes, ortodoncia invisible y limpiezas.</li>
 <li><b>Se dirige a:</b> familias de Castellón ciudad.</li>
 <li><b>Punto débil:</b> la portada no enseña reseñas ni cómo pedir cita.</li></ul>""",
+    "Competencia": """
+<div class="sal-tit">Benchmarking competitivo</div>
+<ul><li><b>Mejor que rivales:</b> explican cada tratamiento sin tecnicismos.</li>
+<li><b>Peor que rivales:</b> sin financiación visible ni cita online en 1 clic.</li>
+<li><b>Diferenciación:</b> primera revisión diagnóstica con escáner 3D sin compromiso.</li></ul>""",
     "Estrategia": """
 <div class="sal-tit">Cliente ideal y propuesta de valor</div>
 <p>Adulto de 30 a 45 años, con hijos y poco tiempo, que retrasa el dentista por miedo.</p>
@@ -371,7 +377,7 @@ button[kind="secondary"]:hover, [data-testid="stBaseButton-secondary"]:hover { b
 .st-key-tarjeta button[data-variant="pills"][aria-checked="true"] * { color:#fff !important; }
 
 /* Progreso */
-.fases { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:.7rem; margin:1rem 0; }
+.fases { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:.7rem; margin:1rem 0; }
 .fase { border-radius:14px; padding:1rem; border:1px solid var(--borde-suave); background:#fff; transition:all .3s ease; }
 .fase .marca { width:2rem; height:2rem; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.8rem; font-weight:700; background:#efe8dd; color:var(--gris) !important; }
 .fase .ftit { font-weight:700; font-size:.92rem; margin-top:.6rem; }
@@ -426,7 +432,7 @@ with st.container(key="hero"):
 <div class="kicker">Un proyecto de {AUTOR}</div>
 <h1>Mete una web.<br>Sal con una <em>propuesta de marketing</em>.</h1>
 <div class="lead">Analizo cualquier negocio local con web pública y en unos dos minutos te devuelvo su
-estrategia, SEO local, anuncios de Meta, posts de Instagram y un email de bienvenida.</div>
+auditoría competitiva, estrategia, SEO local, anuncios de Meta, posts de Instagram y un email de bienvenida.</div>
 """,
             unsafe_allow_html=True,
         )
@@ -444,9 +450,9 @@ estrategia, SEO local, anuncios de Meta, posts de Instagram y un email de bienve
 <div class="pv-cuerpo">
 <div class="pv-sec">1 · Resumen ejecutivo</div>
 <p>Clínica familiar con buena oferta de tratamientos, pero su web no enseña reseñas ni facilita pedir cita desde el móvil.</p>
-<div class="pv-sec">4 · SEO local</div>
+<div class="pv-sec">5 · SEO local</div>
 <div class="pv-kws"><span>dentista urgencias castellón</span><span>ortodoncia invisible precio</span><span>dentista infantil</span></div>
-<div class="pv-sec">5 · Meta Ads</div>
+<div class="pv-sec">6 · Meta Ads</div>
 <div class="pv-ad"><div class="img"></div><div class="pv-pie"><b>Sonríe sin miedo al dentista</b><span>Pedir cita</span></div></div>
 </div></div>
 """,
@@ -457,8 +463,9 @@ estrategia, SEO local, anuncios de Meta, posts de Instagram y un email de bienve
 # 2. Cómo funciona: pasos clicables con su salida de ejemplo
 # ------------------------------------------------------------------
 DESCRIPCIONES = {
-    "Análisis": "Lee la web del negocio (y la del competidor, si la das): qué vende, a quién, dónde opera y qué falla.",
-    "Estrategia": "Con ese análisis define a quién hay que hablarle y con qué mensaje diferenciarse.",
+    "Análisis web": "Lee la web del negocio: qué vende, a quién, sus sedes reales y qué puntos fuertes o débiles tiene.",
+    "Competencia": "Compara el negocio frente al sector o un rival directo: qué hace mejor, qué hace peor y cómo diferenciarse.",
+    "Estrategia": "Con ese análisis define a quién hay que hablarle y con qué propuesta de valor destacar.",
     "SEO local": "Propone las búsquedas que hacen sus clientes en Google y cómo mejorar su ficha de Google Maps.",
     "Copy": "Escribe tres anuncios de Meta, cinco posts de Instagram y un email para contactos nuevos.",
     "Revisión": "Repasa todo: ortografía, titulares de 40 caracteres como máximo y nada que no esté en la web.",
@@ -469,7 +476,7 @@ DESCRIPCIONES = {
 def seccion_pasos():
     st.markdown(
         """
-<div class="titulo-sec"><div class="num">Cómo funciona</div><h2>Cinco especialistas, una propuesta</h2>
+<div class="titulo-sec"><div class="num">Cómo funciona</div><h2>Seis especialistas, una propuesta</h2>
 <p>Cada fase la hace un agente distinto que le pasa su trabajo al siguiente. Pulsa en cada una para ver qué entrega.</p></div>
 """,
         unsafe_allow_html=True,
@@ -583,7 +590,7 @@ def seccion_formulario():
             info_competencia = (
                 f"Analiza también y compara con la web del competidor: {competidor}"
                 if competidor
-                else "No se ha proporcionado web de competidor; evalúa el posicionamiento general del sector."
+                else "No se ha proporcionado web de competidor; evalúa el posicionamiento frente al estándar del sector."
             )
             inicio = time.time()
             try:
