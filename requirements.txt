@@ -1,0 +1,6 @@
+crewai[google-genai]
+crewai-tools
+python-dotenv
+streamlit
+fpdf2
+markdown
