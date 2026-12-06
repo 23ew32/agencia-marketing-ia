@@ -11,8 +11,15 @@ from crewai_tools import ScrapeWebsiteTool
 # 1) Cargar la clave de Gemini y el modelo desde el archivo .env
 load_dotenv()
 
+try:
+    import streamlit as st
+    for k, v in st.secrets.items():
+        os.environ[k] = str(v)
+except Exception:
+    pass
+
 llm = LLM(
-    model=os.getenv("MODELO", "gemini/gemini-3.5-flash-lite"),
+    model=os.getenv("MODELO", "gemini/gemini-2.5-flash"),
     api_key=os.getenv("GEMINI_API_KEY"),
 )
 
