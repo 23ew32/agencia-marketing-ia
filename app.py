@@ -159,11 +159,12 @@ def normalizar_url(url):
 # ------------------------------------------------------------------
 # Utilidades de presentación
 # ------------------------------------------------------------------
-def html_fases(hechas, nota_extra=""):
+def html_fases(hechas, nota_extra="", segs_transcurridos=0):
     total = len(FASES)
     pct = min(98, int((hechas / total) * 100)) if hechas < total else 100
     agente_actual = FASES[hechas][0] if hechas < total else "Completado"
     detalle_actual = nota_extra or (FASES[hechas][1] if hechas < total else "Preparando informe final y PDF")
+    tiempo_txt = f" · Llevas {segs_transcurridos} s" if segs_transcurridos > 0 else ""
 
     tarjetas = []
     for i, (titulo, texto) in enumerate(FASES):
@@ -182,7 +183,7 @@ def html_fases(hechas, nota_extra=""):
 <div style="background:#fff;border:1px solid #e6ddd0;border-radius:16px;padding:1.2rem 1.4rem;margin-top:1rem;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
     <span style="font-weight:700;font-size:.92rem;color:#15120f;">Fase {min(hechas + 1, total)} de {total}: {agente_actual}</span>
-    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}% · Tiempo estimado: ~1 min</span>
+    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}%{tiempo_txt} · Duración habitual: ~2 min</span>
   </div>
   <div style="width:100%;height:10px;background:#efe8dd;border-radius:999px;overflow:hidden;margin-bottom:.6rem;">
     <div style="width:{pct}%;height:100%;background:#e2583e;border-radius:999px;transition:width .5s ease;"></div>
@@ -250,14 +251,18 @@ def mostrar_propuesta(texto, negocio, clave, sector="", ciudad=""):
 
 def ejecutar_agencia(inputs, zona):
     max_intentos = 2
+    t0 = time.time()
     for intento in range(max_intentos):
         progreso = {"hechas": 0}
-        zona.markdown(html_fases(0), unsafe_allow_html=True)
+        zona.markdown(html_fases(0, segs_transcurridos=int(time.time() - t0)), unsafe_allow_html=True)
 
         def al_terminar_tarea(_salida):
             progreso["hechas"] += 1
             try:
-                zona.markdown(html_fases(progreso["hechas"]), unsafe_allow_html=True)
+                zona.markdown(
+                    html_fases(progreso["hechas"], segs_transcurridos=int(time.time() - t0)),
+                    unsafe_allow_html=True,
+                )
             except Exception:
                 pass
 
@@ -276,6 +281,7 @@ def ejecutar_agencia(inputs, zona):
                     html_fases(
                         progreso["hechas"],
                         "Pico de demanda en Gemini. Reintentando automáticamente en 8 segundos...",
+                        segs_transcurridos=int(time.time() - t0),
                     ),
                     unsafe_allow_html=True,
                 )
@@ -480,7 +486,7 @@ with st.container(key="hero"):
             f"""
 <div class="kicker">Un proyecto de {AUTOR}</div>
 <h1>Mete una web.<br>Sal con una <em>propuesta de marketing</em>.</h1>
-<div class="lead">Analizo cualquier empresa o negocio con web pública y en aproximadamente un minuto te devuelvo su
+<div class="lead">Analizo cualquier empresa o negocio con web pública y en unos dos minutos te devuelvo su
 auditoría de conversión, análisis competitivo, estrategia, SEO, anuncios de Meta, posts de Instagram y email de bienvenida.</div>
 """,
             unsafe_allow_html=True,

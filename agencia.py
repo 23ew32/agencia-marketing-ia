@@ -57,7 +57,7 @@ def leer_web_limpia(url, max_chars=6500):
         return f"No se pudo acceder a la web ({url}): {e}"
 
 
-# 2) Los 6 agentes (sin tools externas para evitar bucles de llamadas y esperas de RPM)
+# 2) Los 6 agentes
 analista = Agent(
     role="Analista de negocio y auditor CRO",
     goal="Auditar el contenido extraído de {negocio} ({web}), detectar su oferta real, sedes verificadas y cuellos de botella de conversión",
@@ -121,11 +121,12 @@ copywriter = Agent(
 
 director = Agent(
     role="Director de cuentas y editor jefe",
-    goal="Auditar la propuesta completa de {negocio} manteniendo todo el detalle técnico y garantizando un Markdown impecable",
+    goal="Entregar la propuesta comercial completa y desarrollada de {negocio} en Markdown con todas las 9 secciones rellenas",
     backstory=(
-        "Eres el filtro final de calidad de la agencia. Corriges ortografía en español de España, "
-        "verificas que ningún titular de Meta Ads supere los 40 caracteres, eliminas hashtags con espacios "
-        "o datos no verificados, y conservas toda la profundidad accionable del equipo sin resumir en exceso."
+        "Eres el director de cuentas que entrega el documento final al cliente. "
+        "Tu obligación es integrar TODO el trabajo detallado de los 5 especialistas anteriores bajo 9 encabezados '## ', "
+        "corrigiendo ortografía en español de España y titulares de Meta Ads de máximo 40 caracteres, "
+        "sin dejar jamás ninguna sección vacía ni resumir los copys."
     ),
     llm=llm,
     verbose=True,
@@ -145,7 +146,7 @@ tarea_analisis = Task(
         "3) Auditoría CRO (3 puntos fuertes y 3 fricciones críticas): evalúa visibilidad de prueba social (reseñas, cifras, casos), "
         "claridad de la propuesta de valor en portada y obstáculos que hacen perder clientes."
     ),
-    expected_output="Informe de auditoría de negocio y conversión con datos verificados de la web.",
+    expected_output="Informe detallado de auditoría de negocio y conversión con datos verificados de la web.",
     agent=analista,
 )
 
@@ -212,35 +213,42 @@ tarea_textos = Task(
 
 tarea_revision = Task(
     description=(
-        "Audita y consolida todo el trabajo de los especialistas anteriores para {negocio}. "
+        "Construye el documento final completo para entregar a {negocio} integrando TODO el contenido generado "
+        "por los 5 especialistas en el contexto anterior. NUNCA devuelvas solo los títulos vacíos: cada sección "
+        "debe contener todo el desarrollo detallado en viñetas ('- **Etiqueta:** texto').\n\n"
         "REGLAS DE EDICIÓN:\n"
-        "- NO resumas ni recortes los detalles específicos, copys, formatos creativos ni acciones tácticas que han creado los especialistas.\n"
-        "- Corrige cualquier falta de ortografía en español de España (incluidas tildes en imperativos como 'equípate', 'descúbrelo').\n"
-        "- Verifica estrictamente que cada titular de Meta Ads tenga 40 caracteres o menos.\n"
-        "- Verifica que ningún hashtag tenga espacios internos (ej. usa #VidaRural, nunca #Vida Rural).\n"
-        "- Elimina cualquier dato inventado o ciudad no verificada en la web.\n"
-        "- NO incluyas saludos ni comentarios tuyos al principio ('Como Director de cuentas...'); empieza directamente con '## 1. Resumen ejecutivo'.\n\n"
-        "FORMATO OBLIGATORIO DE SALIDA:\n"
-        "- Cada una de las 9 secciones DEBE empezar en una línea nueva con '## ' seguido del número y título exacto.\n"
-        "- Deja una línea en blanco debajo de cada título '## '.\n"
-        "- Usa viñetas ('- **Etiqueta:** texto') en líneas separadas para cada punto.\n\n"
+        "- Corrige ortografía en español de España (tildes en imperativos como 'equípate', 'descúbrelo').\n"
+        "- Verifica que cada titular de Meta Ads tenga 40 caracteres o menos.\n"
+        "- Verifica que ningún hashtag tenga espacios internos (ej. #VidaRural, nunca #Vida Rural).\n"
+        "- Elimina datos inventados o ciudades no verificadas en la web.\n"
+        "- Empieza directamente en la línea 1 con '## 1. Resumen ejecutivo', sin saludos previos.\n\n"
+        "ESTRUCTURA OBLIGATORIA (rellena cada bloque con su contenido completo):\n\n"
         "## 1. Resumen ejecutivo\n"
+        "- Redacta aquí 4 viñetas ejecutivas resumiendo diagnóstico, ámbito geográfico real, ventaja competitiva y objetivo de campaña.\n\n"
         "## 2. Auditoría de la web actual\n"
+        "- Incluye aquí todo el análisis del Analista CRO: oferta y público, sedes/canales reales, 3 puntos fuertes y 3 fricciones críticas.\n\n"
         "## 3. Análisis de competencia (Mejor, Peor y Diferenciación)\n"
+        "- Incluye aquí todo el informe del Analista de competencia: qué hace mejor, qué hace peor y las 3 vías concretas de diferenciación.\n\n"
         "## 4. Estrategia diferencial\n"
+        "- Incluye aquí todo el informe del Estratega: Buyer Persona con dolores y objeciones, propuesta de valor en 1 frase y los 3 ángulos desarrollados.\n\n"
         "## 5. SEO Local y Google Maps\n"
+        "- Incluye aquí las 5 palabras clave transaccionales y las 4 acciones tácticas de posicionamiento.\n\n"
         "## 6. Campaña Meta Ads\n"
+        "- Incluye aquí los 3 anuncios completos de Meta Ads con público/formato, texto principal íntegro, titular de máximo 40 caracteres y CTA.\n\n"
         "## 7. Plan de contenidos Instagram\n"
+        "- Incluye aquí las 5 publicaciones completas de Instagram con formato, idea visual, copy literal íntegro y hashtags sin espacios.\n\n"
         "## 8. Email de bienvenida\n"
-        "## 9. Próximos pasos"
+        "- Incluye aquí el asunto y el cuerpo completo del email de bienvenida con su CTA.\n\n"
+        "## 9. Próximos pasos\n"
+        "- Redacta aquí un plan de acción priorizado en 4 pasos concretos para implementar esta propuesta."
     ),
-    expected_output="Propuesta comercial completa y detallada en Markdown con encabezados '## ' y sin texto introductorio previo.",
+    expected_output="Documento extenso y completo en Markdown (mínimo 1.200 palabras) con las 9 secciones '## ' totalmente desarrolladas y listas para el cliente.",
     agent=director,
     context=[tarea_analisis, tarea_competencia, tarea_estrategia, tarea_seo, tarea_textos],
     output_file="propuestas/propuesta_{archivo}.md",
 )
 
-# 4) Equipo (10 rpm evita bloqueos de 60 segundos entre turnos)
+# 4) Equipo
 agencia = Crew(
     agents=[analista, competencia, estratega, seo_local, copywriter, director],
     tasks=[tarea_analisis, tarea_competencia, tarea_estrategia, tarea_seo, tarea_textos, tarea_revision],
