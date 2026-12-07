@@ -19,7 +19,7 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
 # Las fuentes estándar del PDF no tienen algunos símbolos: los sustituimos
 REEMPLAZOS = {
     "€": " EUR", "“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-",
-    "…": "...", "•": "-", "→": "->", "✓": "", "✔": "", "★": "*", " ": " ",
+    "…": "...", "•": "-", "→": "->", "✓": "", "✔": "", "★": "*", "\u00a0": " ",
 }
 
 
@@ -86,11 +86,15 @@ def _portada(pdf, negocio, sector, ciudad):
 
 def generar_pdf(texto_md, negocio, sector="", ciudad="", autor="", contacto=""):
     """Devuelve los bytes del PDF listo para descargar."""
-    # Quitamos un posible título principal repetido (ya va en la portada)
-    texto_md = re.sub(r"\A\s*#\s+.+\n", "", texto_md)
-    # Las listas anidadas con 2 espacios se pasan a 4 para que se lean bien
+    # 1) Elimina cualquier charla previa del agente antes de "## 1."
+    m_inicio = re.search(r"(?m)^##\s+1\.", texto_md)
+    if m_inicio:
+        texto_md = texto_md[m_inicio.start():]
+    else:
+        texto_md = re.sub(r"\A\s*#\s+.+\n", "", texto_md)
+
+    # 2) Ajusta listas anidadas de 2 espacios a 4 espacios
     texto_md = re.sub(r"(?m)^ {2}(?=([-*+]|\d+\.) )", "    ", texto_md)
-    html = _limpiar(markdown.markdown(texto_md, extensions=["tables", "sane_lists"]))
 
     estilos = {
         "h1": FontFace(family="Times", emphasis="BOLD", color=TINTA, size_pt=20),
@@ -104,14 +108,5 @@ def generar_pdf(texto_md, negocio, sector="", ciudad="", autor="", contacto=""):
     _portada(pdf, negocio, sector, ciudad)
     pdf.set_font("Helvetica", "", 10.5)
     pdf.set_text_color(*TINTA)
-    try:
-        pdf.write_html(html, tag_styles=estilos, li_prefix_color=CORAL, table_line_separators=True)
-    except Exception:
-        # Si algún formato raro rompe el HTML, lo sacamos como texto plano
-        pdf = _PDF(negocio, autor, contacto)
-        _portada(pdf, negocio, sector, ciudad)
-        pdf.set_font("Helvetica", "", 10.5)
-        pdf.set_text_color(*TINTA)
-        plano = _limpiar(re.sub(r"[#*_`>|]", "", texto_md))
-        pdf.multi_cell(0, 5.5, plano)
-    return bytes(pdf.output())
+
+    # 3) Divide por bloques "## " para evitar títulos huér
