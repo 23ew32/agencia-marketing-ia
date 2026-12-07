@@ -109,4 +109,24 @@ def generar_pdf(texto_md, negocio, sector="", ciudad="", autor="", contacto=""):
     pdf.set_font("Helvetica", "", 10.5)
     pdf.set_text_color(*TINTA)
 
-    # 3) Divide por bloques "## " para evitar títulos huér
+    # 3) Divide por bloques "## " para evitar títulos huérfanos al final de página
+    bloques = re.split(r"(?m)(?=^##\s+)", texto_md.strip())
+    bloques = [b.strip() for b in bloques if b.strip()]
+
+    try:
+        for bloque in bloques:
+            espacio_restante = pdf.page_break_trigger - pdf.get_y()
+            # Si queda menos de 42 mm en la hoja, salta de página antes del título
+            if bloque.startswith("## ") and espacio_restante < 42:
+                pdf.add_page()
+            html_bloque = _limpiar(markdown.markdown(bloque, extensions=["tables", "sane_lists"]))
+            pdf.write_html(html_bloque, tag_styles=estilos, li_prefix_color=CORAL, table_line_separators=True)
+    except Exception:
+        pdf = _PDF(negocio, autor, contacto)
+        _portada(pdf, negocio, sector, ciudad)
+        pdf.set_font("Helvetica", "", 10.5)
+        pdf.set_text_color(*TINTA)
+        plano = _limpiar(re.sub(r"[#*_`>|]", "", texto_md))
+        pdf.multi_cell(0, 5.5, plano)
+
+    return bytes(pdf.output())
