@@ -30,7 +30,9 @@ def crear_llm(modelo):
         model=modelo,
         api_key=os.getenv("GEMINI_API_KEY"),
         temperature=0.1,
-        num_retries=1,
+        # Si Gemini da 503 en una llamada, la repite unas cuantas veces esperando un poco más cada vez,
+        # sin empezar desde cero todo el trabajo de los agentes.
+        num_retries=6,
     )
 
 
