@@ -21,13 +21,20 @@ except Exception:
     pass
 
 MODELO_PRINCIPAL = os.getenv("MODELO", "gemini/gemini-3.5-flash-lite")
+# Modelo de reserva por si el principal está saturado (error 503). Se pone en .env y en los Secrets de Streamlit.
+MODELO_RESPALDO = os.getenv("MODELO_RESPALDO", "")
 
-llm = LLM(
-    model=MODELO_PRINCIPAL,
-    api_key=os.getenv("GEMINI_API_KEY"),
-    temperature=0.1,
-    num_retries=1,
-)
+
+def crear_llm(modelo):
+    return LLM(
+        model=modelo,
+        api_key=os.getenv("GEMINI_API_KEY"),
+        temperature=0.1,
+        num_retries=1,
+    )
+
+
+llm = crear_llm(MODELO_PRINCIPAL)
 
 
 def leer_web_limpia(url, max_chars=6500):
@@ -256,6 +263,13 @@ agencia = Crew(
     max_rpm=10,
     verbose=True,
 )
+
+
+def cambiar_modelo(modelo):
+    """Pone el mismo modelo a los 6 agentes (para pasar al de respaldo y volver al principal)."""
+    nuevo = crear_llm(modelo)
+    for agente in agencia.agents:
+        agente.llm = nuevo
 
 # 5) Ejecución por consola
 if __name__ == "__main__":

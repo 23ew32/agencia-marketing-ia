@@ -11,7 +11,7 @@ from datetime import date
 import streamlit as st
 import streamlit.components.v1 as components
 
-from agencia import agencia, leer_web_limpia
+from agencia import agencia, leer_web_limpia, cambiar_modelo, MODELO_PRINCIPAL, MODELO_RESPALDO
 from pdf_propuesta import generar_pdf
 
 # ------------------------------------------------------------------
@@ -247,45 +247,60 @@ def mostrar_propuesta(texto, negocio, clave, sector="", ciudad=""):
     )
 
 
-def ejecutar_agencia(inputs, zona):
-    max_intentos = 2
-    t0 = time.time()
-    for intento in range(max_intentos):
-        progreso = {"hechas": 0}
-        zona.markdown(html_fases(0, segs_transcurridos=int(time.time() - t0)), unsafe_allow_html=True)
+ESPERAS = [8, 20]  # segundos antes de cada reintento con el mismo modelo
 
-        def al_terminar_tarea(_salida):
-            progreso["hechas"] += 1
+
+def ejecutar_agencia(inputs, zona):
+    t0 = time.time()
+    modelos = [MODELO_PRINCIPAL] + ([MODELO_RESPALDO] if MODELO_RESPALDO else [])
+    ultimo_error = None
+
+    for n_modelo, modelo in enumerate(modelos):
+        cambiar_modelo(modelo)  # cada análisis empieza siempre con el modelo principal
+        for intento in range(len(ESPERAS) + 1):
+            progreso = {"hechas": 0}
+            zona.markdown(html_fases(0, segs_transcurridos=int(time.time() - t0)), unsafe_allow_html=True)
+
+            def al_terminar_tarea(_salida):
+                progreso["hechas"] += 1
+                try:
+                    zona.markdown(
+                        html_fases(progreso["hechas"], segs_transcurridos=int(time.time() - t0)),
+                        unsafe_allow_html=True,
+                    )
+                except Exception:
+                    pass
+
             try:
-                zona.markdown(
-                    html_fases(progreso["hechas"], segs_transcurridos=int(time.time() - t0)),
-                    unsafe_allow_html=True,
-                )
+                agencia.task_callback = al_terminar_tarea
             except Exception:
                 pass
 
-        try:
-            agencia.task_callback = al_terminar_tarea
-        except Exception:
-            pass
+            try:
+                return agencia.kickoff(inputs=inputs)
+            except Exception as e:
+                msg = str(e)
+                es_temporal = any(k in msg for k in ("503", "UNAVAILABLE", "high demand", "429", "RESOURCE_EXHAUSTED"))
+                if not es_temporal:
+                    raise
+                ultimo_error = e
 
-        try:
-            return agencia.kickoff(inputs=inputs)
-        except Exception as e:
-            msg = str(e)
-            es_temporal = any(k in msg for k in ("503", "UNAVAILABLE", "high demand", "429", "RESOURCE_EXHAUSTED"))
-            if es_temporal and intento < max_intentos - 1:
+                if intento < len(ESPERAS):
+                    espera = ESPERAS[intento]
+                    aviso = f"Gemini está saturado. Reintentando automáticamente en {espera} segundos..."
+                elif n_modelo < len(modelos) - 1:
+                    espera = 3
+                    aviso = "El modelo principal sigue saturado. Cambiando al modelo de respaldo..."
+                else:
+                    break
+
                 zona.markdown(
-                    html_fases(
-                        progreso["hechas"],
-                        "Pico de demanda en Gemini. Reintentando automáticamente en 8 segundos...",
-                        segs_transcurridos=int(time.time() - t0),
-                    ),
+                    html_fases(progreso["hechas"], aviso, segs_transcurridos=int(time.time() - t0)),
                     unsafe_allow_html=True,
                 )
-                time.sleep(8)
-                continue
-            raise
+                time.sleep(espera)
+
+    raise ultimo_error
 
 
 def foto_html():
