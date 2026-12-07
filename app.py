@@ -159,11 +159,11 @@ def normalizar_url(url):
 # ------------------------------------------------------------------
 # Utilidades de presentación
 # ------------------------------------------------------------------
-def html_fases(hechas):
+def html_fases(hechas, nota_extra=""):
     total = len(FASES)
     pct = min(98, int((hechas / total) * 100)) if hechas < total else 100
     agente_actual = FASES[hechas][0] if hechas < total else "Completado"
-    detalle_actual = FASES[hechas][1] if hechas < total else "Preparando informe final y PDF"
+    detalle_actual = nota_extra or (FASES[hechas][1] if hechas < total else "Preparando informe final y PDF")
 
     tarjetas = []
     for i, (titulo, texto) in enumerate(FASES):
@@ -249,21 +249,42 @@ def mostrar_propuesta(texto, negocio, clave, sector="", ciudad=""):
 
 
 def ejecutar_agencia(inputs, zona):
-    progreso = {"hechas": 0}
-    zona.markdown(html_fases(0), unsafe_allow_html=True)
+    max_intentos = 4
+    esperas = [15, 30, 45]
 
-    def al_terminar_tarea(_salida):
-        progreso["hechas"] += 1
+    for intento in range(max_intentos):
+        progreso = {"hechas": 0}
+        zona.markdown(html_fases(0), unsafe_allow_html=True)
+
+        def al_terminar_tarea(_salida):
+            progreso["hechas"] += 1
+            try:
+                zona.markdown(html_fases(progreso["hechas"]), unsafe_allow_html=True)
+            except Exception:
+                pass
+
         try:
-            zona.markdown(html_fases(progreso["hechas"]), unsafe_allow_html=True)
+            agencia.task_callback = al_terminar_tarea
         except Exception:
             pass
 
-    try:
-        agencia.task_callback = al_terminar_tarea
-    except Exception:
-        pass
-    return agencia.kickoff(inputs=inputs)
+        try:
+            return agencia.kickoff(inputs=inputs)
+        except Exception as e:
+            msg = str(e)
+            es_temporal = any(k in msg for k in ("503", "UNAVAILABLE", "high demand", "429", "RESOURCE_EXHAUSTED"))
+            if es_temporal and intento < max_intentos - 1:
+                pausa = esperas[intento]
+                zona.markdown(
+                    html_fases(
+                        progreso["hechas"],
+                        f"Servidor de Gemini saturado temporalmente. Reintentando automáticamente en {pausa} s (intento {intento + 2}/{max_intentos})...",
+                    ),
+                    unsafe_allow_html=True,
+                )
+                time.sleep(pausa)
+                continue
+            raise
 
 
 def foto_html():
@@ -636,7 +657,7 @@ def seccion_formulario():
                 zona_progreso.empty()
                 detalle = str(e)
                 if "503" in detalle or "UNAVAILABLE" in detalle or "high demand" in detalle:
-                    st.warning("Los servidores de Gemini tienen un pico de tráfico ahora mismo (error 503). Espera unos 30 segundos y vuelve a pulsar «Generar propuesta».")
+                    st.warning("Los servidores de Gemini siguen con alta demanda tras 4 reintentos automáticos (error 503). Cambia MODELO a \"gemini/gemini-2.5-flash\" en Secrets o inténtalo en un par de minutos.")
                 elif "429" in detalle or "RESOURCE_EXHAUSTED" in detalle:
                     st.warning("Se ha alcanzado el límite de peticiones por minuto de la API gratuita. Espera 1 minuto y vuelve a intentarlo.")
                 else:
