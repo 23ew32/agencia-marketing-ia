@@ -11,7 +11,7 @@ from datetime import date
 import streamlit as st
 import streamlit.components.v1 as components
 
-from agencia import agencia
+from agencia import agencia, leer_web_limpia
 from pdf_propuesta import generar_pdf
 
 # ------------------------------------------------------------------
@@ -182,12 +182,12 @@ def html_fases(hechas, nota_extra=""):
 <div style="background:#fff;border:1px solid #e6ddd0;border-radius:16px;padding:1.2rem 1.4rem;margin-top:1rem;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
     <span style="font-weight:700;font-size:.92rem;color:#15120f;">Fase {min(hechas + 1, total)} de {total}: {agente_actual}</span>
-    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}% · Tiempo estimado: ~2 min 30 s</span>
+    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}% · Tiempo estimado: ~1 min</span>
   </div>
   <div style="width:100%;height:10px;background:#efe8dd;border-radius:999px;overflow:hidden;margin-bottom:.6rem;">
     <div style="width:{pct}%;height:100%;background:#e2583e;border-radius:999px;transition:width .5s ease;"></div>
   </div>
-  <div style="font-size:.83rem;color:#5f574e;">{detalle_actual} (cadencia regulada a 3 peticiones/min para operar en la cuota gratuita de Gemini)</div>
+  <div style="font-size:.83rem;color:#5f574e;">{detalle_actual}</div>
 </div>
 """
     return barra + '<div class="fases">' + "".join(tarjetas) + "</div>"
@@ -249,9 +249,7 @@ def mostrar_propuesta(texto, negocio, clave, sector="", ciudad=""):
 
 
 def ejecutar_agencia(inputs, zona):
-    max_intentos = 4
-    esperas = [15, 30, 45]
-
+    max_intentos = 2
     for intento in range(max_intentos):
         progreso = {"hechas": 0}
         zona.markdown(html_fases(0), unsafe_allow_html=True)
@@ -274,15 +272,14 @@ def ejecutar_agencia(inputs, zona):
             msg = str(e)
             es_temporal = any(k in msg for k in ("503", "UNAVAILABLE", "high demand", "429", "RESOURCE_EXHAUSTED"))
             if es_temporal and intento < max_intentos - 1:
-                pausa = esperas[intento]
                 zona.markdown(
                     html_fases(
                         progreso["hechas"],
-                        f"Servidor de Gemini saturado temporalmente. Reintentando automáticamente en {pausa} s (intento {intento + 2}/{max_intentos})...",
+                        "Pico de demanda en Gemini. Reintentando automáticamente en 8 segundos...",
                     ),
                     unsafe_allow_html=True,
                 )
-                time.sleep(pausa)
+                time.sleep(8)
                 continue
             raise
 
@@ -483,7 +480,7 @@ with st.container(key="hero"):
             f"""
 <div class="kicker">Un proyecto de {AUTOR}</div>
 <h1>Mete una web.<br>Sal con una <em>propuesta de marketing</em>.</h1>
-<div class="lead">Analizo cualquier empresa o negocio con web pública y en unos dos minutos te devuelvo su
+<div class="lead">Analizo cualquier empresa o negocio con web pública y en aproximadamente un minuto te devuelvo su
 auditoría de conversión, análisis competitivo, estrategia, SEO, anuncios de Meta, posts de Instagram y email de bienvenida.</div>
 """,
             unsafe_allow_html=True,
@@ -639,8 +636,11 @@ def seccion_formulario():
         elif not all([negocio, web, sector, ciudad]):
             st.warning("Falta algún dato: nombre, web, sector y ciudad son necesarios.")
         else:
+            zona_progreso.markdown(html_fases(0, "Descargando y limpiando el contenido de la web..."), unsafe_allow_html=True)
+            contenido_web = leer_web_limpia(web)
+            contenido_competencia = leer_web_limpia(competidor) if competidor else "No se ha proporcionado web de competidor."
             info_competencia = (
-                f"Analiza también y compara con la web del competidor: {competidor}"
+                f"Compara con el competidor {competidor}."
                 if competidor
                 else "No se ha proporcionado web de competidor; evalúa el posicionamiento frente al estándar del sector."
             )
@@ -648,8 +648,14 @@ def seccion_formulario():
             try:
                 resultado = ejecutar_agencia(
                     {
-                        "negocio": negocio, "web": web, "info_competencia": info_competencia,
-                        "sector": sector, "ciudad": ciudad, "archivo": "web_demo",
+                        "negocio": negocio,
+                        "web": web,
+                        "contenido_web": contenido_web,
+                        "info_competencia": info_competencia,
+                        "contenido_competencia": contenido_competencia,
+                        "sector": sector,
+                        "ciudad": ciudad,
+                        "archivo": "web_demo",
                     },
                     zona_progreso,
                 )
@@ -657,11 +663,11 @@ def seccion_formulario():
                 zona_progreso.empty()
                 detalle = str(e)
                 if "503" in detalle or "UNAVAILABLE" in detalle or "high demand" in detalle:
-                    st.warning("Los servidores de Gemini siguen con alta demanda tras 4 reintentos automáticos (error 503). Cambia MODELO a \"gemini/gemini-2.5-flash\" en Secrets o inténtalo en un par de minutos.")
+                    st.warning("Los servidores de Gemini tienen un pico de tráfico ahora mismo (error 503). Espera unos 20 segundos y vuelve a intentarlo.")
                 elif "429" in detalle or "RESOURCE_EXHAUSTED" in detalle:
                     st.warning("Se ha alcanzado el límite de peticiones por minuto de la API gratuita. Espera 1 minuto y vuelve a intentarlo.")
                 else:
-                    st.error("No he podido leer la web o conectar con el modelo. Revisa la URL o prueba en unos minutos.")
+                    st.error("No he podido conectar con el modelo. Revisa la URL o prueba en unos minutos.")
                 with st.expander("Detalle técnico"):
                     st.code(detalle)
             else:

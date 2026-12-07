@@ -2,11 +2,13 @@
 # Autor: Ulises Sánchez Salvador
 
 import os
+import re
 from datetime import datetime
 
+import requests
+from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from crewai import Agent, Task, Crew, Process, LLM
-from crewai_tools import ScrapeWebsiteTool
 
 # 1) Cargar la clave de Gemini y el modelo (.env local o Secrets de Streamlit Cloud)
 load_dotenv()
@@ -24,36 +26,59 @@ llm = LLM(
     model=MODELO_PRINCIPAL,
     api_key=os.getenv("GEMINI_API_KEY"),
     temperature=0.1,
-    num_retries=3,
+    num_retries=1,
 )
 
-# 2) Herramienta para leer webs
-lector_web = ScrapeWebsiteTool()
 
-# 3) Los 6 agentes
+def leer_web_limpia(url, max_chars=6500):
+    """Descarga y limpia el texto de una web una sola vez para no gastar llamadas ni tokens."""
+    if not url:
+        return "No proporcionada."
+    try:
+        resp = requests.get(
+            url,
+            timeout=12,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+        )
+        resp.raise_for_status()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        for tag in soup(["script", "style", "noscript", "svg", "iframe"]):
+            tag.decompose()
+        lineas = []
+        vistas = set()
+        for linea in soup.get_text(separator="\n").splitlines():
+            limpia = re.sub(r"\s+", " ", linea).strip()
+            if len(limpia) > 2 and limpia not in vistas:
+                vistas.add(limpia)
+                lineas.append(limpia)
+        texto = "\n".join(lineas)
+        return texto[:max_chars] if texto else "La web no devolvió texto legible."
+    except Exception as e:
+        return f"No se pudo acceder a la web ({url}): {e}"
+
+
+# 2) Los 6 agentes (sin tools externas para evitar bucles de llamadas y esperas de RPM)
 analista = Agent(
     role="Analista de negocio y auditor CRO",
-    goal="Auditar la web principal de {negocio} ({web}), detectar su oferta real, sedes verificadas y cuellos de botella de conversión",
+    goal="Auditar el contenido extraído de {negocio} ({web}), detectar su oferta real, sedes verificadas y cuellos de botella de conversión",
     backstory=(
         "Eres un consultor senior de CRO (Conversion Rate Optimization) y auditoría digital en España. "
         "Analizas webs buscando qué vende exactamente, cómo captura leads o ventas, qué prueba social muestra "
-        "y qué fricciones frenan al usuario. Solo afirmas lo que aparece en la web; si un dato no figura "
-        "o la web bloquea el acceso, lo indicas sin inventar nada."
+        "y qué fricciones frenan al usuario. Solo afirmas lo que aparece en el texto extraído; si un dato no figura, "
+        "lo indicas sin inventar nada."
     ),
-    tools=[lector_web],
     llm=llm,
     verbose=True,
 )
 
 competencia = Agent(
     role="Analista de inteligencia competitiva y benchmarking",
-    goal="Comparar a {negocio} frente a su competencia ({info_competencia}) en propuesta de valor, confianza, UX y oferta comercial",
+    goal="Comparar a {negocio} frente a su competencia en propuesta de valor, confianza, UX y oferta comercial",
     backstory=(
         "Eres especialista en benchmarking estratégico. No das consejos genéricos: comparas "
         "cómo posiciona cada marca su oferta, qué garantías o prueba social enseña, qué fricciones tiene "
         "su proceso de compra/reserva y dónde hay huecos reales para ganar cuota de mercado."
     ),
-    tools=[lector_web],
     llm=llm,
     verbose=True,
 )
@@ -106,17 +131,17 @@ director = Agent(
     verbose=True,
 )
 
-# 4) Las 6 tareas en cadena
+# 3) Las 6 tareas en cadena
 tarea_analisis = Task(
     description=(
-        "Lee la web principal {web} usando tu herramienta. El usuario indica que el negocio es {negocio}, "
-        "sector {sector}, en {ciudad}.\n"
-        "IMPORTANTE: Contrasta las ubicaciones o sedes que indique el usuario con lo que realmente aparece en la web "
-        "(si en la web figuran otras ciudades o sedes físicas, usa los datos reales de la web y aclara la diferencia; "
+        "Analiza el contenido extraído de la web principal {web} de {negocio} (sector {sector}, ciudad indicada: {ciudad}):\n\n"
+        "--- CONTENIDO DE LA WEB PRINCIPAL ---\n{contenido_web}\n-------------------------------------\n\n"
+        "IMPORTANTE: Contrasta las ubicaciones o sedes que indique el usuario con lo que realmente aparece en el texto "
+        "(si figuran otras ciudades, cobertura nacional o sedes físicas, usa los datos reales y aclara la diferencia; "
         "si es un e-commerce sin tienda física, indícalo explícitamente).\n"
         "Entrega un informe estructurado con:\n"
         "1) Oferta y público: qué productos/servicios concretos vende, posicionamiento percibido y a quién se dirige.\n"
-        "2) Sedes y canales de conversión: ubicaciones reales verificadas y cómo compra o pide cita el usuario.\n"
+        "2) Sedes y canales de conversión: ubicaciones reales verificadas y cómo compra, reserva o pide cita el usuario.\n"
         "3) Auditoría CRO (3 puntos fuertes y 3 fricciones críticas): evalúa visibilidad de prueba social (reseñas, cifras, casos), "
         "claridad de la propuesta de valor en portada y obstáculos que hacen perder clientes."
     ),
@@ -126,9 +151,10 @@ tarea_analisis = Task(
 
 tarea_competencia = Task(
     description=(
-        "Basándote en el análisis previo de {negocio} (sector {sector}) y en esta instrucción: {info_competencia}. "
-        "Si se facilita una URL de competidor, léela con tu herramienta. Si no se facilita URL, evalúa el estándar "
-        "habitual de los competidores directos del sector {sector} en el ámbito real del negocio (sin inventar nombres ni precios).\n"
+        "Basándote en el análisis previo de {negocio} (sector {sector}) y en esta información de competencia: {info_competencia}.\n"
+        "--- CONTENIDO WEB COMPETIDOR (SI APLICA) ---\n{contenido_competencia}\n-------------------------------------------\n\n"
+        "Si hay contenido de competidor, compáralo directamente; si no, evalúa frente al estándar real de los competidores "
+        "directos del sector {sector} en el ámbito geográfico del negocio (sin inventar nombres ni precios).\n"
         "Estructura tu informe obligatoriamente en estos 3 bloques con argumentos concretos:\n"
         "1) Qué hace MEJOR {negocio} frente a la competencia (en oferta, confianza, UX o condiciones comerciales).\n"
         "2) Qué hace PEOR o en qué va por detrás respecto a la competencia.\n"
@@ -158,7 +184,7 @@ tarea_seo = Task(
         "Para {negocio} (en las ciudades reales donde opera según el análisis), diseña un plan de captación orgánica:\n"
         "1) 5 palabras clave transaccionales o de alta intención comercial que buscaría un cliente listo para comprar/reservar en Google.\n"
         "2) 4 acciones tácticas de posicionamiento:\n"
-        "   - Si tiene tiendas/clínicas físicas: optimización de Google Business Profile (categorías, reseñas con keywords, Google Posts, Q&A) y landings locales.\n"
+        "   - Si tiene tiendas/locales/clínicas físicas: optimización de Google Business Profile (categorías, reseñas con keywords, Google Posts, Q&A) y landings locales.\n"
         "   - Si es un e-commerce puro sin tienda física: arquitectura SEO de categorías transaccionales, optimización de fichas/Google Merchant Center y captación de búsquedas de marca/producto (sin inventar locales en Google Maps)."
     ),
     expected_output="5 keywords transaccionales y 4 acciones tácticas de SEO/Google Business Profile.",
@@ -214,16 +240,16 @@ tarea_revision = Task(
     output_file="propuestas/propuesta_{archivo}.md",
 )
 
-# 5) Equipo (2 rpm para no saturar la cuota gratuita de Gemini)
+# 4) Equipo (10 rpm evita bloqueos de 60 segundos entre turnos)
 agencia = Crew(
     agents=[analista, competencia, estratega, seo_local, copywriter, director],
     tasks=[tarea_analisis, tarea_competencia, tarea_estrategia, tarea_seo, tarea_textos, tarea_revision],
     process=Process.sequential,
-    max_rpm=2,
+    max_rpm=10,
     verbose=True,
 )
 
-# 6) Ejecución por consola
+# 5) Ejecución por consola
 if __name__ == "__main__":
     print("\n=== AGENCIA DE MARKETING CON IA (6 AGENTES) ===\n")
     negocio = input("Nombre del negocio: ").strip()
@@ -232,10 +258,13 @@ if __name__ == "__main__":
     sector = input("Sector (ej.: restaurante, clínica dental, gimnasio): ").strip()
     ciudad = input("Ciudad: ").strip()
 
-    if web_competencia:
-        info_competencia = f"Analiza también y compara con la web del competidor: {web_competencia}"
-    else:
-        info_competencia = "No se ha proporcionado web de competidor; evalúa el posicionamiento frente al estándar del sector."
+    contenido_web = leer_web_limpia(web)
+    contenido_competencia = leer_web_limpia(web_competencia) if web_competencia else "No se ha proporcionado web de competidor."
+    info_competencia = (
+        f"Compara con el competidor {web_competencia}."
+        if web_competencia
+        else "No se ha proporcionado web de competidor; evalúa el posicionamiento frente al estándar del sector."
+    )
 
     nombre_limpio = "".join(c if c.isalnum() else "_" for c in negocio.lower())
     archivo = nombre_limpio + "_" + datetime.now().strftime("%Y%m%d_%H%M")
@@ -243,7 +272,9 @@ if __name__ == "__main__":
     resultado = agencia.kickoff(inputs={
         "negocio": negocio,
         "web": web,
+        "contenido_web": contenido_web,
         "info_competencia": info_competencia,
+        "contenido_competencia": contenido_competencia,
         "sector": sector,
         "ciudad": ciudad,
         "archivo": archivo,
