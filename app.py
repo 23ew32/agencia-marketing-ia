@@ -180,10 +180,10 @@ def html_fases(hechas, nota_extra="", segs_transcurridos=0):
         )
 
     barra = f"""
-<div style="background:#fff;border:1px solid #e6ddd0;border-radius:16px;padding:1.2rem 1.4rem;margin-top:1rem;">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
+<div style="background:#fff;border:1px solid #e6ddd0;border-radius:16px;padding:1.1rem 1.3rem;margin-top:1rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.3rem;margin-bottom:.5rem;">
     <span style="font-weight:700;font-size:.92rem;color:#15120f;">Fase {min(hechas + 1, total)} de {total}: {agente_actual}</span>
-    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}%{tiempo_txt} · Duración habitual: ~2 min</span>
+    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}%{tiempo_txt} · ~2 min</span>
   </div>
   <div style="width:100%;height:10px;background:#efe8dd;border-radius:999px;overflow:hidden;margin-bottom:.6rem;">
     <div style="width:{pct}%;height:100%;background:#e2583e;border-radius:999px;transition:width .5s ease;"></div>
@@ -195,11 +195,9 @@ def html_fases(hechas, nota_extra="", segs_transcurridos=0):
 
 
 def normalizar_markdown(texto):
-    # Elimina charla introductoria previa a "## 1." si existiera
     m_inicio = re.search(r"(?m)^(?:#{1,3}\s*|\*\*)?1\.\s+", texto)
     if m_inicio:
         texto = texto[m_inicio.start():]
-    # Convierte "1. Título" o "**1. Título**" al inicio de línea en "## 1. Título"
     return re.sub(
         r"(?m)^(?:#{1,3}\s*|\*\*)?([1-9]\.\s+[^\n*]+?)(?:\*\*)?\s*$",
         r"## \1",
@@ -462,10 +460,21 @@ button[kind="secondary"]:hover, [data-testid="stBaseButton-secondary"]:hover { b
 .pie { margin-top:3rem; padding-top:1.4rem; border-top:1px solid #2c2722; display:flex; justify-content:space-between; font-size:.78rem; }
 .pie span { color:#8d8477 !important; }
 
+/* Adaptación móvil: elimina relleno visual y acerca el formulario arriba */
 @media (max-width: 760px) {
-  .st-key-hero h1 { font-size:2.4rem; }
-  .salida { grid-template-columns:1fr; }
-  .preview { animation:none; }
+  .st-key-hero { padding:2.2rem 0 2.4rem 0; }
+  .st-key-hero h1 { font-size:2.15rem; margin-bottom:.8rem; }
+  .st-key-hero .lead { font-size:.96rem; margin-bottom:1.1rem; }
+  .preview { display:none !important; }
+  .st-key-pasos { padding:1.6rem 0 1.6rem 0; }
+  .st-key-analiza, .st-key-resultado, .st-key-sobre { padding:2.4rem 0 2.4rem 0; }
+  .titulo-sec h2 { font-size:1.75rem; }
+  .titulo-sec p { font-size:.92rem; margin-bottom:1rem; }
+  .st-key-tarjeta { padding:1.25rem; border-radius:16px; }
+  .salida { grid-template-columns:1fr; padding:1.1rem; gap:1rem; }
+  .fases { grid-template-columns:repeat(2, 1fr); gap:.5rem; }
+  .fase { padding:.75rem; }
+  .pie { flex-direction:column; gap:.3rem; }
 }
 </style>
 """,
@@ -477,7 +486,7 @@ if st.session_state.aviso:
     st.session_state.aviso = None
 
 # ------------------------------------------------------------------
-# 1. Hero: mensaje a la izquierda, producto a la derecha
+# 1. Hero: mensaje a la izquierda, producto a la derecha (oculto en móvil)
 # ------------------------------------------------------------------
 with st.container(key="hero"):
     izq, der = st.columns([1.1, 1], gap="large", vertical_alignment="center")
@@ -491,7 +500,7 @@ auditoría de conversión, análisis competitivo, estrategia, SEO, anuncios de M
 """,
             unsafe_allow_html=True,
         )
-        st.button("Analizar un negocio →", type="primary", on_click=ir_al_formulario)
+        st.button("Analizar un negocio →", type="primary", on_click=ir_al_formulario, use_container_width=True)
         st.markdown('<div class="mini">O empieza por un sector:</div>', unsafe_allow_html=True)
         st.pills(
             "Sector", SECTORES[:6], key="pill_hero",
@@ -515,59 +524,7 @@ auditoría de conversión, análisis competitivo, estrategia, SEO, anuncios de M
         )
 
 # ------------------------------------------------------------------
-# 2. Cómo funciona: pasos clicables con su salida de ejemplo
-# ------------------------------------------------------------------
-DESCRIPCIONES = {
-    "Análisis web": "Audita la web del negocio: qué vende, a quién, sus sedes reales y qué frena la conversión.",
-    "Competencia": "Compara el negocio frente al sector o un rival directo: qué hace mejor, peor y cómo diferenciarse.",
-    "Estrategia": "Define el perfil de cliente ideal, sus objeciones de compra y los ángulos de venta más rentables.",
-    "SEO local": "Mapea las búsquedas transaccionales en Google y las acciones clave en Google Maps o e-commerce.",
-    "Copy": "Redacta tres anuncios de respuesta directa en Meta, cinco posts de Instagram y un email de bienvenida.",
-    "Revisión": "Audita todo: ortografía, titulares de máximo 40 caracteres y cero datos inventados.",
-}
-
-
-@st.fragment
-def seccion_pasos():
-    st.markdown(
-        """
-<div class="titulo-sec"><div class="num">Cómo funciona</div><h2>Seis especialistas, una propuesta</h2>
-<p>Cada fase la ejecuta un agente especializado que entrega su análisis al siguiente. Pulsa en cada una para ver qué produce.</p></div>
-""",
-        unsafe_allow_html=True,
-    )
-    nombres = [f"{i + 1}. {t}" for i, (t, _) in enumerate(FASES)]
-    elegido = st.segmented_control(
-        "Fase", nombres, default=nombres[0], key="paso_sel", label_visibility="collapsed",
-    ) or nombres[0]
-    idx = nombres.index(elegido)
-    fase = FASES[idx][0]
-
-    puntos = []
-    for i in range(len(FASES)):
-        clase = "on" if i == idx else ("ya" if i < idx else "")
-        puntos.append(f'<div class="p {clase}"></div>')
-        if i < len(FASES) - 1:
-            puntos.append(f'<div class="l {"ya" if i < idx else ""}"></div>')
-
-    st.markdown(
-        f"""
-<div class="recorrido">{"".join(puntos)}</div>
-<div class="salida" key="{idx}">
-<div class="izq"><h3>{fase}</h3><p>{DESCRIPCIONES[fase]}</p>
-<div class="ej">Ejemplo ilustrativo para una clínica dental en Madrid.</div></div>
-<div class="der">{SALIDAS_PASOS[fase]}</div>
-</div>
-""",
-        unsafe_allow_html=True,
-    )
-
-
-with st.container(key="pasos"):
-    seccion_pasos()
-
-# ------------------------------------------------------------------
-# 3. Formulario (fragmento: la animación de escritura no recarga toda la página)
+# 2. Formulario primero (acceso inmediato sin scroll excesivo en móvil)
 # ------------------------------------------------------------------
 @st.fragment
 def seccion_formulario():
@@ -692,7 +649,7 @@ with st.container(key="analiza"):
     seccion_formulario()
 
 # ------------------------------------------------------------------
-# 4. Resultado
+# 3. Resultado
 # ------------------------------------------------------------------
 historial = st.session_state.historial
 hay_ejemplo = os.path.exists(ARCHIVO_EJEMPLO)
@@ -739,6 +696,58 @@ if historial or hay_ejemplo:
             with open(ARCHIVO_EJEMPLO, "r", encoding="utf-8") as f:
                 mostrar_propuesta(f.read(), EJEMPLO["negocio"], clave="descarga_ejemplo",
                                   sector=EJEMPLO["sector"], ciudad=EJEMPLO["ciudad"])
+
+# ------------------------------------------------------------------
+# 4. Cómo funciona (debajo del resultado para priorizar la acción)
+# ------------------------------------------------------------------
+DESCRIPCIONES = {
+    "Análisis web": "Audita la web del negocio: qué vende, a quién, sus sedes reales y qué frena la conversión.",
+    "Competencia": "Compara el negocio frente al sector o un rival directo: qué hace mejor, peor y cómo diferenciarse.",
+    "Estrategia": "Define el perfil de cliente ideal, sus objeciones de compra y los ángulos de venta más rentables.",
+    "SEO local": "Mapea las búsquedas transaccionales en Google y las acciones clave en Google Maps o e-commerce.",
+    "Copy": "Redacta tres anuncios de respuesta directa en Meta, cinco posts de Instagram y un email de bienvenida.",
+    "Revisión": "Audita todo: ortografía, titulares de máximo 40 caracteres y cero datos inventados.",
+}
+
+
+@st.fragment
+def seccion_pasos():
+    st.markdown(
+        """
+<div class="titulo-sec"><div class="num">Cómo funciona</div><h2>Seis especialistas, una propuesta</h2>
+<p>Cada fase la ejecuta un agente especializado que entrega su análisis al siguiente. Pulsa en cada una para ver qué produce.</p></div>
+""",
+        unsafe_allow_html=True,
+    )
+    nombres = [f"{i + 1}. {t}" for i, (t, _) in enumerate(FASES)]
+    elegido = st.segmented_control(
+        "Fase", nombres, default=nombres[0], key="paso_sel", label_visibility="collapsed",
+    ) or nombres[0]
+    idx = nombres.index(elegido)
+    fase = FASES[idx][0]
+
+    puntos = []
+    for i in range(len(FASES)):
+        clase = "on" if i == idx else ("ya" if i < idx else "")
+        puntos.append(f'<div class="p {clase}"></div>')
+        if i < len(FASES) - 1:
+            puntos.append(f'<div class="l {"ya" if i < idx else ""}"></div>')
+
+    st.markdown(
+        f"""
+<div class="recorrido">{"".join(puntos)}</div>
+<div class="salida" key="{idx}">
+<div class="izq"><h3>{fase}</h3><p>{DESCRIPCIONES[fase]}</p>
+<div class="ej">Ejemplo ilustrativo para una clínica dental en Madrid.</div></div>
+<div class="der">{SALIDAS_PASOS[fase]}</div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+
+with st.container(key="pasos"):
+    seccion_pasos()
 
 # ------------------------------------------------------------------
 # 5. Sobre mí
