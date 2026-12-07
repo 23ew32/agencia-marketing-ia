@@ -18,10 +18,15 @@ try:
 except Exception:
     pass
 
+MODELO_PRINCIPAL = os.getenv("MODELO", "gemini/gemini-3.5-flash-lite")
+MODELO_RESPALDO = os.getenv("MODELO_RESPALDO", "gemini/gemini-2.5-flash")
+
 llm = LLM(
-    model=os.getenv("MODELO", "gemini/gemini-3.5-flash-lite"),
+    model=MODELO_PRINCIPAL,
     api_key=os.getenv("GEMINI_API_KEY"),
     temperature=0.1,
+    num_retries=3,
+    fallbacks=[{"model": MODELO_RESPALDO, "api_key": os.getenv("GEMINI_API_KEY")}],
 )
 
 # 2) Herramienta para leer webs

@@ -634,9 +634,15 @@ def seccion_formulario():
                 )
             except Exception as e:
                 zona_progreso.empty()
-                st.error("No he podido leer la web o conectar con el modelo. Revisa la URL o prueba en unos minutos.")
+                detalle = str(e)
+                if "503" in detalle or "UNAVAILABLE" in detalle or "high demand" in detalle:
+                    st.warning("Los servidores de Gemini tienen un pico de tráfico ahora mismo (error 503). Espera unos 30 segundos y vuelve a pulsar «Generar propuesta».")
+                elif "429" in detalle or "RESOURCE_EXHAUSTED" in detalle:
+                    st.warning("Se ha alcanzado el límite de peticiones por minuto de la API gratuita. Espera 1 minuto y vuelve a intentarlo.")
+                else:
+                    st.error("No he podido leer la web o conectar con el modelo. Revisa la URL o prueba en unos minutos.")
                 with st.expander("Detalle técnico"):
-                    st.code(str(e))
+                    st.code(detalle)
             else:
                 sumar_uso_hoy()
                 st.session_state.historial.insert(0, {
