@@ -28,25 +28,25 @@ ARCHIVO_CONTADOR = "uso_diario.json"
 ARCHIVO_EJEMPLO = "ejemplo_propuesta.md"
 
 EJEMPLO = {
-    "negocio": "Patitas Vila-real",
-    "web": "https://patitasvilareal.com",
-    "sector": "Tienda de animales",
-    "ciudad": "Vila-real, Castellón",
+    "negocio": "Goiko",
+    "web": "https://www.goiko.com",
+    "sector": "Restaurante",
+    "ciudad": "Madrid",
 }
 CAMPOS_EJEMPLO = ["negocio", "web", "sector", "ciudad"]
 
 SECTORES = [
-    "Fisioterapia", "Clínica dental", "Taller mecánico", "Academia",
-    "Tienda de animales", "Restaurante", "Peluquería", "Gimnasio",
+    "Restaurante", "Clínica dental", "Fisioterapia", "Gimnasio",
+    "Taller mecánico", "Academia", "Peluquería", "Tienda online",
 ]
 
 FASES = [
-    ("Análisis web", "Auditando qué vende y puntos fuertes/débiles"),
-    ("Competencia", "Comparando qué hace mejor, peor y diferenciación"),
-    ("Estrategia", "Definiendo cliente ideal y propuesta de valor"),
-    ("SEO local", "Buscando cómo te encuentran en Google Maps"),
-    ("Copy", "Escribiendo anuncios, posts y email"),
-    ("Revisión", "Corrigiendo y quitando datos no verificados"),
+    ("Análisis web", "Auditando oferta, propuesta de valor y fricciones de conversión"),
+    ("Competencia", "Detectando ventajas reales, brechas y huecos de mercado"),
+    ("Estrategia", "Definiendo segmento rentable, objeciones y ángulos de venta"),
+    ("SEO local", "Mapeando búsquedas transaccionales y palancas en Google Maps"),
+    ("Copy", "Redactando anuncios de respuesta directa, posts y secuencia email"),
+    ("Revisión", "Auditando veracidad, ortografía y estructura ejecutiva"),
 ]
 
 # Ejemplo ilustrativo de lo que entrega cada fase (clínica dental ficticia)
@@ -54,7 +54,7 @@ SALIDAS_PASOS = {
     "Análisis web": """
 <div class="sal-tit">Qué detecta en la web</div>
 <ul><li><b>Vende:</b> implantes, ortodoncia invisible y limpiezas.</li>
-<li><b>Se dirige a:</b> familias de Castellón ciudad.</li>
+<li><b>Se dirige a:</b> familias y adultos en entorno urbano.</li>
 <li><b>Punto débil:</b> la portada no enseña reseñas ni cómo pedir cita.</li></ul>""",
     "Competencia": """
 <div class="sal-tit">Benchmarking competitivo</div>
@@ -67,7 +67,7 @@ SALIDAS_PASOS = {
 <div class="cita">«El dentista al que tus hijos no tienen miedo.»</div>""",
     "SEO local": """
 <div class="sal-tit">Búsquedas que debería ganar</div>
-<div class="kw">dentista urgencias castellón</div><div class="kw">ortodoncia invisible castellón precio</div>
+<div class="kw">dentista urgencias madrid</div><div class="kw">ortodoncia invisible precio</div>
 <div class="kw">dentista infantil cerca de mí</div>
 <p class="nota">+ Acción en Google Maps: subir fotos reales del equipo y responder todas las reseñas.</p>""",
     "Copy": """
@@ -160,6 +160,11 @@ def normalizar_url(url):
 # Utilidades de presentación
 # ------------------------------------------------------------------
 def html_fases(hechas):
+    total = len(FASES)
+    pct = min(98, int((hechas / total) * 100)) if hechas < total else 100
+    agente_actual = FASES[hechas][0] if hechas < total else "Completado"
+    detalle_actual = FASES[hechas][1] if hechas < total else "Preparando informe final y PDF"
+
     tarjetas = []
     for i, (titulo, texto) in enumerate(FASES):
         if i < hechas:
@@ -172,10 +177,27 @@ def html_fases(hechas):
             f'<div class="fase {estado}"><div class="marca">{marca}</div>'
             f'<div class="ftit">{titulo}</div><div class="ftxt">{texto}</div></div>'
         )
-    return '<div class="fases">' + "".join(tarjetas) + "</div>"
+
+    barra = f"""
+<div style="background:#fff;border:1px solid #e6ddd0;border-radius:16px;padding:1.2rem 1.4rem;margin-top:1rem;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;">
+    <span style="font-weight:700;font-size:.92rem;color:#15120f;">Fase {min(hechas + 1, total)} de {total}: {agente_actual}</span>
+    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}% · Tiempo estimado: ~2 min 30 s</span>
+  </div>
+  <div style="width:100%;height:10px;background:#efe8dd;border-radius:999px;overflow:hidden;margin-bottom:.6rem;">
+    <div style="width:{pct}%;height:100%;background:#e2583e;border-radius:999px;transition:width .5s ease;"></div>
+  </div>
+  <div style="font-size:.83rem;color:#5f574e;">{detalle_actual} (cadencia regulada a 3 peticiones/min para operar en la cuota gratuita de Gemini)</div>
+</div>
+"""
+    return barra + '<div class="fases">' + "".join(tarjetas) + "</div>"
 
 
 def normalizar_markdown(texto):
+    # Elimina charla introductoria previa a "## 1." si existiera
+    m_inicio = re.search(r"(?m)^(?:#{1,3}\s*|\*\*)?1\.\s+", texto)
+    if m_inicio:
+        texto = texto[m_inicio.start():]
     # Convierte "1. Título" o "**1. Título**" al inicio de línea en "## 1. Título"
     return re.sub(
         r"(?m)^(?:#{1,3}\s*|\*\*)?([1-9]\.\s+[^\n*]+?)(?:\*\*)?\s*$",
@@ -199,7 +221,7 @@ def dividir_secciones(texto):
 
 @st.cache_data(show_spinner=False)
 def pdf_en_cache(texto, negocio, sector, ciudad):
-    return generar_pdf(texto, negocio, sector, ciudad, autor=AUTOR, contacto=EMAIL)
+    return bytes(generar_pdf(texto, negocio, sector, ciudad, autor=AUTOR, contacto=EMAIL))
 
 
 def mostrar_propuesta(texto, negocio, clave, sector="", ciudad=""):
@@ -216,7 +238,7 @@ def mostrar_propuesta(texto, negocio, clave, sector="", ciudad=""):
 
     nombre = "".join(c if c.isalnum() else "_" for c in negocio.lower())
     try:
-        datos_pdf = pdf_en_cache(texto, negocio, sector, ciudad)
+        datos_pdf = bytes(pdf_en_cache(texto, negocio, sector, ciudad))
     except Exception:
         st.warning("No se ha podido preparar el PDF de esta propuesta.")
         return
@@ -440,8 +462,8 @@ with st.container(key="hero"):
             f"""
 <div class="kicker">Un proyecto de {AUTOR}</div>
 <h1>Mete una web.<br>Sal con una <em>propuesta de marketing</em>.</h1>
-<div class="lead">Analizo cualquier negocio local con web pública y en unos dos minutos te devuelvo su
-auditoría competitiva, estrategia, SEO local, anuncios de Meta, posts de Instagram y un email de bienvenida.</div>
+<div class="lead">Analizo cualquier empresa o negocio con web pública y en unos dos minutos te devuelvo su
+auditoría de conversión, análisis competitivo, estrategia, SEO, anuncios de Meta, posts de Instagram y email de bienvenida.</div>
 """,
             unsafe_allow_html=True,
         )
@@ -460,7 +482,7 @@ auditoría competitiva, estrategia, SEO local, anuncios de Meta, posts de Instag
 <div class="pv-sec">1 · Resumen ejecutivo</div>
 <p>Clínica familiar con buena oferta de tratamientos, pero su web no enseña reseñas ni facilita pedir cita desde el móvil.</p>
 <div class="pv-sec">5 · SEO local</div>
-<div class="pv-kws"><span>dentista urgencias castellón</span><span>ortodoncia invisible precio</span><span>dentista infantil</span></div>
+<div class="pv-kws"><span>dentista urgencias madrid</span><span>ortodoncia invisible precio</span><span>dentista infantil</span></div>
 <div class="pv-sec">6 · Meta Ads</div>
 <div class="pv-ad"><div class="img"></div><div class="pv-pie"><b>Sonríe sin miedo al dentista</b><span>Pedir cita</span></div></div>
 </div></div>
@@ -472,12 +494,12 @@ auditoría competitiva, estrategia, SEO local, anuncios de Meta, posts de Instag
 # 2. Cómo funciona: pasos clicables con su salida de ejemplo
 # ------------------------------------------------------------------
 DESCRIPCIONES = {
-    "Análisis web": "Lee la web del negocio: qué vende, a quién, sus sedes reales y qué puntos fuertes o débiles tiene.",
+    "Análisis web": "Audita la web del negocio: qué vende, a quién, sus sedes reales y qué frena la conversión.",
     "Competencia": "Compara el negocio frente al sector o un rival directo: qué hace mejor, peor y cómo diferenciarse.",
-    "Estrategia": "Con ese análisis define a quién hay que hablarle y con qué propuesta de valor destacar.",
-    "SEO local": "Propone las búsquedas que hacen sus clientes en Google y cómo mejorar su ficha de Google Maps.",
-    "Copy": "Escribe tres anuncios de Meta, cinco posts de Instagram y un email para contactos nuevos.",
-    "Revisión": "Repasa todo: ortografía, titulares de 40 caracteres como máximo y nada que no esté en la web.",
+    "Estrategia": "Define el perfil de cliente ideal, sus objeciones de compra y los ángulos de venta más rentables.",
+    "SEO local": "Mapea las búsquedas transaccionales en Google y las acciones clave en Google Maps o e-commerce.",
+    "Copy": "Redacta tres anuncios de respuesta directa en Meta, cinco posts de Instagram y un email de bienvenida.",
+    "Revisión": "Audita todo: ortografía, titulares de máximo 40 caracteres y cero datos inventados.",
 }
 
 
@@ -486,7 +508,7 @@ def seccion_pasos():
     st.markdown(
         """
 <div class="titulo-sec"><div class="num">Cómo funciona</div><h2>Seis especialistas, una propuesta</h2>
-<p>Cada fase la hace un agente distinto que le pasa su trabajo al siguiente. Pulsa en cada una para ver qué entrega.</p></div>
+<p>Cada fase la ejecuta un agente especializado que entrega su análisis al siguiente. Pulsa en cada una para ver qué produce.</p></div>
 """,
         unsafe_allow_html=True,
     )
@@ -509,7 +531,7 @@ def seccion_pasos():
 <div class="recorrido">{"".join(puntos)}</div>
 <div class="salida" key="{idx}">
 <div class="izq"><h3>{fase}</h3><p>{DESCRIPCIONES[fase]}</p>
-<div class="ej">Ejemplo ilustrativo para una clínica dental ficticia de Castellón.</div></div>
+<div class="ej">Ejemplo ilustrativo para una clínica dental en Madrid.</div></div>
 <div class="der">{SALIDAS_PASOS[fase]}</div>
 </div>
 """,
@@ -541,7 +563,7 @@ def seccion_formulario():
     st.markdown(
         """
 <div class="titulo-sec"><div class="num">Pruébalo</div><h2>¿Qué negocio analizamos?</h2>
-<p>Tu gimnasio, el taller de tu barrio o la competencia de tu empresa. Solo necesita tener web.</p></div>
+<p>Tu empresa, un comercio local o tu competidor directo. Solo necesita tener una web pública.</p></div>
 """,
         unsafe_allow_html=True,
     )
@@ -558,16 +580,16 @@ def seccion_formulario():
 
         c1, c2 = st.columns(2)
         with c1:
-            st.text_input("Nombre del negocio", placeholder="Clínica Fisio Alcora", key="negocio")
+            st.text_input("Nombre del negocio", placeholder="Restaurante La Tagliatella", key="negocio")
         with c2:
-            st.text_input("Web", placeholder="ejemplo.es", key="web")
+            st.text_input("Web", placeholder="tunegocio.es", key="web")
 
         st.text_input("Sector", placeholder="Escríbelo o elige uno", key="sector")
         st.pills(
             "Sectores frecuentes", SECTORES, key="pill_sector",
             on_change=elegir_sector, label_visibility="collapsed",
         )
-        st.text_input("Ciudad o zona", placeholder="Castellón", key="ciudad")
+        st.text_input("Ciudad o zona", placeholder="Madrid", key="ciudad")
 
         st.toggle("Compararlo con un competidor", key="comparar")
         if st.session_state.comparar:
@@ -727,8 +749,8 @@ with st.container(key="sobre"):
 <div class="kicker">Quién está detrás</div>
 <h2>Hola, soy Ulises.<br><em>Marketing con mentalidad técnica.</em></h2>
 <p class="bio">Estudio 2º de Marketing y Publicidad en Castellón. He creado esta herramienta para automatizar
-la primera auditoría que haría a un negocio local antes de proponerle una campaña: entender qué vende, a quién
-y cómo puede conseguir más clientes en su zona.</p>
+la primera auditoría que haría a un negocio antes de proponerle una campaña: analizar su propuesta de valor,
+compararlo frente a su competencia y estructurar su captación digital.</p>
 """,
             unsafe_allow_html=True,
         )
