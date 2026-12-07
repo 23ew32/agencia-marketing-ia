@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from crewai import Agent, Task, Crew, Process, LLM
 from crewai_tools import ScrapeWebsiteTool
 
-# 1) Cargar la clave de Gemini y el modelo desde el archivo .env
+# 1) Cargar la clave de Gemini y el modelo (.env local o Secrets de Streamlit Cloud)
 load_dotenv()
 
 try:
@@ -19,8 +19,9 @@ except Exception:
     pass
 
 llm = LLM(
-    model=os.getenv("MODELO", "gemini/gemini-2.5-flash"),
+    model=os.getenv("MODELO", "gemini/gemini-3.5-flash-lite"),
     api_key=os.getenv("GEMINI_API_KEY"),
+    temperature=0.1,
 )
 
 # 2) Herramienta para leer webs
@@ -66,10 +67,10 @@ estratega = Agent(
 
 seo_local = Agent(
     role="Especialista en SEO local y Google Business Profile",
-    goal="Detectar oportunidades de búsqueda local y optimizar Google Maps para {negocio}",
+    goal="Detectar oportunidades de búsqueda local y optimizar Google Maps o SEO transaccional para {negocio}",
     backstory=(
-        "Eres experto en posicionamiento local para comercios y servicios en España. "
-        "Sabes exactamente qué busca un cliente en Google cuando necesita un servicio cerca."
+        "Eres experto en posicionamiento en España. Sabes distinguir perfectamente entre negocios "
+        "con local físico (que necesitan Google Maps) y e-commerce puros (que necesitan SEO transaccional)."
     ),
     llm=llm,
     verbose=True,
@@ -77,7 +78,7 @@ seo_local = Agent(
 
 copywriter = Agent(
     role="Copywriter de anuncios y redes sociales",
-    goal="Escribir anuncios y publicaciones persuasivas para {negocio}",
+    goal="Escribir anuncios y publicaciones persuasivas listas para publicar para {negocio}",
     backstory=(
         "Escribes en español de España, directo y sin relleno. Nunca inventas precios, "
         "descuentos ni garantías que no aparezcan en la web del negocio."
@@ -88,10 +89,11 @@ copywriter = Agent(
 
 director = Agent(
     role="Director de cuentas",
-    goal="Auditar todo el trabajo, corregir ortografía, eliminar datos inventados y entregar una propuesta impecable para {negocio}",
+    goal="Auditar todo el trabajo, corregir ortografía, eliminar datos inventados y entregar una propuesta impecable en Markdown para {negocio}",
     backstory=(
         "Eres el filtro final de calidad. Revisas que los titulares no pasen de 40 caracteres, "
-        "corriges faltas de ortografía en español de España, eliminas promesas falsas y dejas el documento listo para entregar."
+        "corriges faltas de ortografía en español de España, eliminas promesas falsas y aplicas siempre "
+        "encabezados Markdown con '## ' y listas con viñetas limpias."
     ),
     llm=llm,
     verbose=True,
@@ -103,7 +105,8 @@ tarea_analisis = Task(
         "Lee la web principal {web} usando tu herramienta. El usuario indica que el negocio es {negocio}, "
         "sector {sector}, en {ciudad}. "
         "IMPORTANTE: Contrasta las ubicaciones o sedes que indique el usuario con lo que realmente aparece en la web "
-        "(si en la web figuran otras ciudades o sedes físicas, usa los datos reales de la web y aclara la diferencia). "
+        "(si en la web figuran otras ciudades o sedes físicas, usa los datos reales de la web y aclara la diferencia; "
+        "si es un e-commerce sin tienda física, indícalo explícitamente). "
         "Entrega: 1) Qué vende {negocio} y a quién se dirige; 2) Sedes/ubicación real y cómo se contacta/compra; "
         "3) 3 puntos fuertes y 3 puntos débiles internos de su propia web."
     ),
@@ -140,41 +143,49 @@ tarea_estrategia = Task(
 
 tarea_seo = Task(
     description=(
-        "Para {negocio} (en las ciudades reales donde opera según el análisis), propón: 5 búsquedas reales de intención comercial "
-        "que haría un cliente en Google y 4 acciones concretas para mejorar su ficha de Google Business Profile (Google Maps) frente a sus rivales."
+        "Para {negocio} (en las ciudades reales donde opera según el análisis), propón: "
+        "5 búsquedas reales de intención comercial que haría un cliente en Google y "
+        "4 acciones concretas para mejorar su ficha de Google Business Profile (Google Maps) frente a sus rivales. "
+        "Si el análisis confirma que es un e-commerce sin tienda física, enfoca las 4 acciones en SEO transaccional "
+        "y Google Merchant/Shopping en lugar de inventar locales físicos en Google Maps."
     ),
-    expected_output="5 palabras clave locales y 4 acciones concretas para Google Maps.",
+    expected_output="5 palabras clave y 4 acciones concretas de posicionamiento.",
     agent=seo_local,
     context=[tarea_analisis, tarea_competencia, tarea_estrategia],
 )
 
 tarea_textos = Task(
     description=(
-        "Con la estrategia y ventajas diferenciales detectadas, redacta para {negocio}: 3 anuncios de Meta Ads (uno por ángulo; "
-        "cada uno con texto principal, titular de MÁXIMO 40 caracteres y llamada a la acción), "
-        "5 ideas de posts de Instagram con su copy y 1 email de bienvenida para leads nuevos."
+        "Con la estrategia y ventajas diferenciales detectadas, redacta para {negocio}: "
+        "1) 3 anuncios de Meta Ads (uno por ángulo; cada uno con texto principal, titular de MÁXIMO 40 caracteres y llamada a la acción); "
+        "2) 5 posts de Instagram escribiendo el copy literal completo listo para copiar y publicar (no un resumen de lo que trataría el post, y con hashtags sin espacios); "
+        "3) 1 email de bienvenida completo para leads nuevos."
     ),
-    expected_output="3 anuncios de Meta Ads, 5 publicaciones de Instagram y 1 email.",
+    expected_output="3 anuncios de Meta Ads, 5 publicaciones completas de Instagram y 1 email.",
     agent=copywriter,
     context=[tarea_competencia, tarea_estrategia],
 )
 
 tarea_revision = Task(
     description=(
-        "Revisa todos los informes anteriores. Corrige cualquier falta de ortografía, verifica que los titulares de Meta Ads tengan "
-        "40 caracteres o menos y elimina cualquier dato inventado o ciudad no verificada en la web. Entrega la propuesta final en Markdown "
-        "con estas 9 secciones exactas:\n"
-        "1. Resumen ejecutivo (5 líneas)\n"
-        "2. Auditoría de la web actual\n"
-        "3. Análisis de competencia (Mejor, Peor y Diferenciación)\n"
-        "4. Estrategia diferencial\n"
-        "5. SEO Local y Google Maps\n"
-        "6. Campaña Meta Ads\n"
-        "7. Plan de contenidos Instagram\n"
-        "8. Email de bienvenida\n"
-        "9. Próximos pasos"
+        "Revisa todos los informes anteriores. Corrige cualquier falta de ortografía (incluidas tildes en imperativos como 'equípate'), "
+        "verifica que los titulares de Meta Ads tengan 40 caracteres o menos, comprueba que ningún hashtag tenga espacios "
+        "y elimina cualquier dato inventado o ciudad no verificada en la web.\n\n"
+        "FORMATO OBLIGATORIO DE SALIDA:\n"
+        "- Cada una de las 9 secciones DEBE empezar en una línea nueva con '## ' (dos almohadillas y un espacio) seguido del número y título exacto.\n"
+        "- Deja siempre una línea en blanco debajo de cada título '## '.\n"
+        "- Usa viñetas ('- **Etiqueta:** texto') en líneas separadas para cada punto, nunca bloques de texto apelotonados.\n\n"
+        "## 1. Resumen ejecutivo\n"
+        "## 2. Auditoría de la web actual\n"
+        "## 3. Análisis de competencia (Mejor, Peor y Diferenciación)\n"
+        "## 4. Estrategia diferencial\n"
+        "## 5. SEO Local y Google Maps\n"
+        "## 6. Campaña Meta Ads\n"
+        "## 7. Plan de contenidos Instagram\n"
+        "## 8. Email de bienvenida\n"
+        "## 9. Próximos pasos"
     ),
-    expected_output="Propuesta comercial completa en Markdown con 9 secciones, lista para entregar a {negocio}.",
+    expected_output="Propuesta comercial completa en Markdown con encabezados '## ' y listas con viñetas en líneas separadas.",
     agent=director,
     context=[tarea_analisis, tarea_competencia, tarea_estrategia, tarea_seo, tarea_textos],
     output_file="propuestas/propuesta_{archivo}.md",

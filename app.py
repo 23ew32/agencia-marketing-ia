@@ -175,6 +175,15 @@ def html_fases(hechas):
     return '<div class="fases">' + "".join(tarjetas) + "</div>"
 
 
+def normalizar_markdown(texto):
+    # Convierte "1. Título" o "**1. Título**" al inicio de línea en "## 1. Título"
+    return re.sub(
+        r"(?m)^(?:#{1,3}\s*|\*\*)?([1-9]\.\s+[^\n*]+?)(?:\*\*)?\s*$",
+        r"## \1",
+        texto,
+    )
+
+
 def dividir_secciones(texto):
     patron = re.compile(r"^#{1,3}\s*(\d+\.?\s*.+)$", re.MULTILINE)
     encontradas = list(patron.finditer(texto))
@@ -464,7 +473,7 @@ auditoría competitiva, estrategia, SEO local, anuncios de Meta, posts de Instag
 # ------------------------------------------------------------------
 DESCRIPCIONES = {
     "Análisis web": "Lee la web del negocio: qué vende, a quién, sus sedes reales y qué puntos fuertes o débiles tiene.",
-    "Competencia": "Compara el negocio frente al sector o un rival directo: qué hace mejor, qué hace peor y cómo diferenciarse.",
+    "Competencia": "Compara el negocio frente al sector o un rival directo: qué hace mejor, peor y cómo diferenciarse.",
     "Estrategia": "Con ese análisis define a quién hay que hablarle y con qué propuesta de valor destacar.",
     "SEO local": "Propone las búsquedas que hacen sus clientes en Google y cómo mejorar su ficha de Google Maps.",
     "Copy": "Escribe tres anuncios de Meta, cinco posts de Instagram y un email para contactos nuevos.",
@@ -610,7 +619,7 @@ def seccion_formulario():
                 sumar_uso_hoy()
                 st.session_state.historial.insert(0, {
                     "negocio": negocio, "sector": sector, "ciudad": ciudad,
-                    "competidor": bool(competidor), "texto": resultado.raw,
+                    "competidor": bool(competidor), "texto": normalizar_markdown(resultado.raw),
                     "segundos": int(time.time() - inicio),
                 })
                 st.session_state.activa = 0
