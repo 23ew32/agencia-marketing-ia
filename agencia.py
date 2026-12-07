@@ -19,14 +19,12 @@ except Exception:
     pass
 
 MODELO_PRINCIPAL = os.getenv("MODELO", "gemini/gemini-3.5-flash-lite")
-MODELO_RESPALDO = os.getenv("MODELO_RESPALDO", "gemini/gemini-2.5-flash")
 
 llm = LLM(
     model=MODELO_PRINCIPAL,
     api_key=os.getenv("GEMINI_API_KEY"),
     temperature=0.1,
     num_retries=3,
-    fallbacks=[{"model": MODELO_RESPALDO, "api_key": os.getenv("GEMINI_API_KEY")}],
 )
 
 # 2) Herramienta para leer webs
@@ -190,7 +188,7 @@ tarea_revision = Task(
     description=(
         "Audita y consolida todo el trabajo de los especialistas anteriores para {negocio}. "
         "REGLAS DE EDICIÓN:\n"
-        "- NO resumas ni recorte los detalles específicos, copys, formatos creativos ni acciones tácticas que han creado los especialistas.\n"
+        "- NO resumas ni recortes los detalles específicos, copys, formatos creativos ni acciones tácticas que han creado los especialistas.\n"
         "- Corrige cualquier falta de ortografía en español de España (incluidas tildes en imperativos como 'equípate', 'descúbrelo').\n"
         "- Verifica estrictamente que cada titular de Meta Ads tenga 40 caracteres o menos.\n"
         "- Verifica que ningún hashtag tenga espacios internos (ej. usa #VidaRural, nunca #Vida Rural).\n"
@@ -216,12 +214,12 @@ tarea_revision = Task(
     output_file="propuestas/propuesta_{archivo}.md",
 )
 
-# 5) Equipo
+# 5) Equipo (2 rpm para no saturar la cuota gratuita de Gemini)
 agencia = Crew(
     agents=[analista, competencia, estratega, seo_local, copywriter, director],
     tasks=[tarea_analisis, tarea_competencia, tarea_estrategia, tarea_seo, tarea_textos, tarea_revision],
     process=Process.sequential,
-    max_rpm=3,
+    max_rpm=2,
     verbose=True,
 )
 
