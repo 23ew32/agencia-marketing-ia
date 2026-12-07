@@ -159,12 +159,38 @@ def normalizar_url(url):
 # ------------------------------------------------------------------
 # Utilidades de presentación
 # ------------------------------------------------------------------
+# Mensajes que van rotando mientras trabaja cada agente, para que se vea que la app sigue viva
+MENSAJES_FASE = {
+    "Análisis web": ["Leyendo la web del negocio", "Buscando qué vende y a quién", "Detectando qué frena a sus clientes"],
+    "Competencia": ["Comparando con el resto del sector", "Buscando en qué destaca", "Pensando cómo diferenciarlo"],
+    "Estrategia": ["Definiendo el cliente ideal", "Detectando sus objeciones de compra", "Eligiendo los ángulos de venta"],
+    "SEO local": ["Buscando palabras clave con intención de compra", "Revisando su presencia en Google", "Preparando acciones de posicionamiento"],
+    "Copy": ["Redactando los anuncios de Meta", "Escribiendo los posts de Instagram", "Preparando el email de bienvenida"],
+    "Revisión": ["Revisando ortografía y titulares", "Quitando datos que no estén en la web", "Montando el documento final"],
+}
+AVISO_LARGO_SEG = 150  # a partir de aquí sale el aviso de que está tardando más de lo normal
+
+
 def html_fases(hechas, nota_extra="", segs_transcurridos=0):
     total = len(FASES)
-    pct = min(98, int((hechas / total) * 100)) if hechas < total else 100
     agente_actual = FASES[hechas][0] if hechas < total else "Completado"
-    detalle_actual = nota_extra or (FASES[hechas][1] if hechas < total else "Preparando informe final y PDF")
-    tiempo_txt = f" · Llevas {segs_transcurridos} s" if segs_transcurridos > 0 else ""
+
+    # La barra avanza sola despacio dentro de la fase actual, sin pasar nunca al tramo de la siguiente
+    if hechas < total:
+        desde = max(2, int(hechas / total * 100))
+        hasta = int((hechas + 1) / total * 100) - 3
+    else:
+        desde = hasta = 100
+
+    # Texto de debajo de la barra: aviso concreto (reintentos) o mensajes que van rotando
+    if nota_extra:
+        detalle = f'<span class="msg-fijo">{nota_extra}</span>'
+    elif hechas < total:
+        detalle = "".join(f'<span class="msg-rota m{i}">{m}</span>' for i, m in enumerate(MENSAJES_FASE[agente_actual]))
+    else:
+        detalle = '<span class="msg-fijo">Preparando el informe final y el PDF</span>'
+
+    espera_aviso = max(0, AVISO_LARGO_SEG - segs_transcurridos)
 
     tarjetas = []
     for i, (titulo, texto) in enumerate(FASES):
@@ -180,15 +206,14 @@ def html_fases(hechas, nota_extra="", segs_transcurridos=0):
         )
 
     barra = f"""
-<div style="background:#fff;border:1px solid #e6ddd0;border-radius:16px;padding:1.1rem 1.3rem;margin-top:1rem;">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.3rem;margin-bottom:.5rem;">
-    <span style="font-weight:700;font-size:.92rem;color:#15120f;">Fase {min(hechas + 1, total)} de {total}: {agente_actual}</span>
-    <span style="font-size:.82rem;font-weight:600;color:#e2583e;">{pct}%{tiempo_txt} · ~2 min</span>
+<div class="progreso" style="--desde:{desde}%;--hasta:{hasta}%;--s0:{segs_transcurridos};--espera-aviso:{espera_aviso}s;">
+  <div class="prog-cab">
+    <span class="prog-fase">Fase {min(hechas + 1, total)} de {total}: {agente_actual}</span>
+    <span class="prog-tiempo">Llevas <span class="reloj"></span> s · suele tardar entre 2 y 5 min</span>
   </div>
-  <div style="width:100%;height:10px;background:#efe8dd;border-radius:999px;overflow:hidden;margin-bottom:.6rem;">
-    <div style="width:{pct}%;height:100%;background:#e2583e;border-radius:999px;transition:width .5s ease;"></div>
-  </div>
-  <div style="font-size:.83rem;color:#5f574e;">{detalle_actual}</div>
+  <div class="prog-pista"><div class="prog-relleno"></div></div>
+  <div class="prog-detalle">{detalle}</div>
+  <div class="prog-aviso">Está tardando más de lo normal, pero sigue trabajando. No cierres ni recargues la página.</div>
 </div>
 """
     return barra + '<div class="fases">' + "".join(tarjetas) + "</div>"
@@ -445,6 +470,34 @@ button[kind="secondary"]:hover, [data-testid="stBaseButton-secondary"]:hover { b
 .st-key-tarjeta button[data-variant="pills"][aria-checked="true"] * { color:#fff !important; }
 
 /* Progreso */
+@property --seg { syntax:'<integer>'; inherits:false; initial-value:0; }
+.progreso { background:#fff; border:1px solid var(--borde-suave); border-radius:16px; padding:1.1rem 1.3rem; margin-top:1rem; }
+.prog-cab { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.3rem; margin-bottom:.5rem; }
+.prog-fase { font-weight:700; font-size:.92rem; }
+.prog-tiempo, .prog-tiempo * { font-size:.82rem; font-weight:600; color:var(--coral) !important; }
+/* Reloj que cuenta los segundos solo, sin esperar a que termine un agente */
+.reloj { counter-reset:seg var(--seg); animation:reloj 3600s linear both; }
+.reloj::after { content:counter(seg); }
+@keyframes reloj { from { --seg:var(--s0); } to { --seg:calc(var(--s0) + 3600); } }
+/* Barra que avanza despacio dentro de la fase y brillo que recorre la barra */
+.prog-pista { width:100%; height:10px; background:#efe8dd; border-radius:999px; overflow:hidden; margin-bottom:.6rem; }
+.prog-relleno { height:100%; width:var(--hasta); border-radius:999px;
+  background:var(--coral) linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent) no-repeat;
+  background-size:40% 100%; animation:avance 150s cubic-bezier(.15,.7,.35,1) both, brillo 1.6s linear infinite; }
+@keyframes avance { from { width:var(--desde); } to { width:var(--hasta); } }
+@keyframes brillo { from { background-position:-60% 0; } to { background-position:160% 0; } }
+/* Mensajes que se van turnando cada 5 segundos, con puntos suspensivos animados */
+.prog-detalle { display:grid; font-size:.83rem; }
+.prog-detalle > span { grid-area:1 / 1; color:var(--gris) !important; }
+.msg-rota { opacity:0; animation:rotar 15s infinite; }
+.msg-rota.m1 { animation-delay:-10s; } .msg-rota.m2 { animation-delay:-5s; }
+@keyframes rotar { 0% { opacity:0; } 3%, 30% { opacity:1; } 33.3%, 100% { opacity:0; } }
+.msg-rota::after, .msg-fijo::after { content:"..."; display:inline-block; width:1.2em; text-align:left; animation:puntos 1.2s steps(1) infinite; }
+@keyframes puntos { 0% { content:""; } 25% { content:"."; } 50% { content:".."; } 75% { content:"..."; } }
+/* Aviso que aparece solo si tarda más de lo normal */
+.prog-aviso { font-size:.8rem; background:var(--coral-claro); border-radius:8px; opacity:0; max-height:0; overflow:hidden;
+  margin-top:0; padding:0 .7rem; animation:aviso .5s ease var(--espera-aviso) forwards; }
+@keyframes aviso { to { opacity:1; max-height:6em; margin-top:.7rem; padding:.5rem .7rem; } }
 .fases { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:.7rem; margin:1rem 0; }
 .fase { border-radius:14px; padding:1rem; border:1px solid var(--borde-suave); background:#fff; transition:all .3s ease; }
 .fase .marca { width:2rem; height:2rem; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.8rem; font-weight:700; background:#efe8dd; color:var(--gris) !important; }
